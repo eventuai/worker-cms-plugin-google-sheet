@@ -93,6 +93,7 @@ function manifest(env: PluginEnv): Record<string, unknown> {
     id: PLUGIN_ID,
     name: 'Google Sheet Sync',
     version: '0.1.0',
+    autoTenant: true,
     nav: [{ label: 'Google Sheets', href: 'sync', roles: ['admin', 'editor'], group: 'settings' }],
     permissions: [
       { value: 'google-sheet:sync', label: 'Google Sheet: export and import CMS pages' },
