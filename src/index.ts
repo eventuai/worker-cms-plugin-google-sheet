@@ -1,4 +1,11 @@
-import { requireTenant, soleTenant, tenantByRef, tenantClientEnv } from '@lionrockjs/worker-cms-plugin';
+import {
+  handleTenantEnroll,
+  handleTenantRevoke,
+  requireTenant,
+  soleTenant,
+  tenantByRef,
+  tenantClientEnv,
+} from '@lionrockjs/worker-cms-plugin';
 import { CmsApiError, CmsClient, CmsNotConfiguredError } from './cms';
 import { GoogleSheetsClient, GoogleSheetsError, sheetTitleFor } from './google';
 import { SIGNATURE_COLUMN, callbackToken, hashIncludesSignature, pageHash, pageSignature, secureEquals } from './integrity';
@@ -17,6 +24,13 @@ export default {
   async fetch(request: Request, baseEnv: PluginEnv): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    if (path === '/__plugin/tenants/enroll') {
+      return handleTenantEnroll(request, baseEnv, { pluginId: PLUGIN_ID });
+    }
+    if (path === '/__plugin/tenants/revoke') {
+      return handleTenantRevoke(request, baseEnv);
+    }
 
     if (path === ADMIN_SCRIPT_ASSET) {
       return new Response(ADMIN_SCRIPT, {
@@ -93,6 +107,7 @@ function manifest(env: PluginEnv): Record<string, unknown> {
     id: PLUGIN_ID,
     name: 'Google Sheet Sync',
     version: '0.1.0',
+    trustLevel: 'trusted-ui',
     autoTenant: true,
     nav: [{ label: 'Google Sheets', href: 'sync', roles: ['admin', 'editor'], group: 'settings' }],
     permissions: [

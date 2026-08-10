@@ -63,6 +63,15 @@ For sync-back, approve both read and write access. If write access is missing,
 the import page will show `forbidden_page_type` in the row notes and return a
 non-OK status.
 
+## CMS registration
+
+Register the deployed HTTPS Worker URL under **Admin → Plugins → Register
+plugin**, then approve the concrete page types (or the declared wildcard) for
+both read and write. The manifest is `trusted-ui` + `autoTenant`; CMS Connect
+uses `/__plugin/tenants/enroll` and `/__plugin/tenants/revoke` to maintain this
+plugin's per-CMS record in `TENANTS` KV. `CMS_URL` + `PLUGIN_SECRET` remain the
+single-tenant fallback for local development.
+
 ## Sheet edit callbacks
 
 Google Sheets does not call plugin Workers directly when a user edits a cell.
