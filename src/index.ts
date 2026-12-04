@@ -127,11 +127,16 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
   const viewResponse = serveAdminView(url);
   if (viewResponse) return viewResponse;
 
-  const user = parseCmsUser(request.headers.get('x-cms-user'));
+  const header = request.headers.get('x-cms-user');
+  const canRevealPii = allowsPiiReveal(header);
+  const user = parseCmsUser(header);
 
   if (request.method === 'POST') {
     const form = await request.formData();
     const action = String(form.get('action') ?? '');
+    if ((action === 'preview' || action === 'export') && !canRevealPii) {
+      return new Response('Page exports require permission to reveal personal data.', { status: 403 });
+    }
     const sync = syncRequestFromForm(form, env);
     const cms = new CmsClient(env, user.id ?? null);
     const sheets = new GoogleSheetsClient(env);
@@ -151,7 +156,7 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
     }
   }
 
-  return clientView('Google Sheets', '/templates/sync.json', await syncViewData(env, url.searchParams, request, url));
+  return clientView('Google Sheets', '/templates/sync.json', await syncViewData(env, url.searchParams, request, url, canRevealPii));
 }
 
 async function previewExport(cms: CmsClient, sync: SyncRequest): Promise<SyncPreviewResult> {
@@ -340,7 +345,7 @@ function selectedColumnsFromForm(form: FormData, pageTypes: string[]): Record<st
   return selected;
 }
 
-async function syncViewData(env: PluginEnv, params: URLSearchParams, request: Request, url: URL): Promise<Record<string, unknown>> {
+async function syncViewData(env: PluginEnv, params: URLSearchParams, request: Request, url: URL, canRevealPii: boolean): Promise<Record<string, unknown>> {
   const pageTypes = params.get('page_types') || configuredPageTypes(env).join(', ');
   const spreadsheetId = params.get('spreadsheet_id') || '';
   const operator = params.get('operator') || 'AND';
@@ -352,6 +357,7 @@ async function syncViewData(env: PluginEnv, params: URLSearchParams, request: Re
   const criteriaIndexes = criteriaIndexesFromParams(params);
   const maxCriterionIndex = criteriaIndexes.reduce((max, index) => Math.max(max, index), 0);
   return {
+    canRevealPii,
     ready,
     callbackReady: !!env.SHEET_WEBHOOK_SECRET,
     spreadsheetId,
@@ -626,10 +632,10 @@ const SYNC_SECTION_LIQUID = String.raw`<div class="px-4 py-5 sm:px-6 sm:py-8 lg:
       </div>
 
       <div class="flex flex-wrap items-center gap-3 pt-2">
-        <button type="submit" name="action" value="preview" formnovalidate
+        {% if canRevealPii %}<button type="submit" name="action" value="preview" formnovalidate
           class="inline-flex h-10 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">
           Preview
-        </button>
+        </button>{% endif %}
         <button type="submit" name="action" value="import"
           class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50">
           Import from Sheet
@@ -1145,3 +1151,12 @@ const ADMIN_SCRIPT = String.raw`(function () {
     bind(document);
   }
 })();`;
+
+/** Only the host's explicit grant allows clear personal data in admin responses. */
+function allowsPiiReveal(header: string | null): boolean {
+  try {
+    return JSON.parse(header ?? 'null')?.pii_reveal === true;
+  } catch {
+    return false;
+  }
+}

@@ -22,7 +22,7 @@ function env(overrides: Partial<PluginEnv> = {}): PluginEnv {
 function request(path: string, init: RequestInit = {}, role = 'admin'): Request {
   const headers = new Headers(init.headers);
   if (!headers.has('x-plugin-secret')) headers.set('x-plugin-secret', 'shared-secret');
-  if (!headers.has('x-cms-user')) headers.set('x-cms-user', JSON.stringify({ id: 'u1', role }));
+  if (!headers.has('x-cms-user')) headers.set('x-cms-user', JSON.stringify({ id: 'u1', role, pii_reveal: true }));
   return new Request(`https://plugin.test${path}`, { ...init, headers });
 }
 
@@ -403,6 +403,20 @@ describe('admin sync', () => {
     expect(assetScript).not.toContain('rowNumbers: rowNumbers');
     expect(assetScript).not.toContain('getValues');
     expect(assetScript).not.toContain('CMS_PLUGIN_LANGUAGE');
+  });
+
+  it('blocks preview and export before contacting CMS or Google when personal-data reveal is denied', async () => {
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    for (const action of ['preview', 'export']) {
+      for (const user of ['{"pii_reveal":false}', '{"pii_reveal":"true"}', '{}', 'invalid']) {
+        const response = await plugin.fetch(request('/__plugin/admin', {
+          method: 'POST', headers: { 'x-cms-user': user }, body: new URLSearchParams({ action }),
+        }), env());
+        expect(response.status).toBe(403);
+      }
+    }
+    expect(outbound).not.toHaveBeenCalled();
   });
 
   it('previews export columns before writing to Google Sheets', async () => {
