@@ -19,12 +19,23 @@ export class CmsNotConfiguredError extends Error {
   }
 }
 
+/** The CMS-signed proof of who is using the admin, or null. Opaque; never logged. */
+export function actingToken(request: Request): string | null {
+  try {
+    const user = JSON.parse(request.headers.get('x-cms-user') ?? '') as { acting_token?: unknown } | null;
+    return typeof user?.acting_token === 'string' && user.acting_token ? user.acting_token : null;
+  } catch {
+    return null;
+  }
+}
+
 export class CmsClient {
   private readonly base: string;
   private readonly secret: string;
   private readonly actingUserId: string | null;
 
-  constructor(env: PluginEnv, actingUserId: string | null = null) {
+  /** `actingUserToken` proves the id, which the CMS needs before it matches fields labelled as PII. */
+  constructor(env: PluginEnv, actingUserId: string | null = null, private readonly actingUserToken: string | null = null) {
     if (!env.CMS_URL || !env.PLUGIN_SECRET) throw new CmsNotConfiguredError();
     this.base = env.CMS_URL.replace(/\/+$/, '');
     this.secret = env.PLUGIN_SECRET;
@@ -110,7 +121,9 @@ export class CmsClient {
     };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (this.actingUserId) headers['x-acting-user-id'] = this.actingUserId;
+    if (this.actingUserToken) headers['x-acting-user-token'] = this.actingUserToken;
     return fetch(`${this.base}/__cms${path}`, {
+      redirect: 'manual',
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

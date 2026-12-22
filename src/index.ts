@@ -6,7 +6,7 @@ import {
   tenantByRef,
   tenantClientEnv,
 } from '@lionrockjs/worker-cms-plugin';
-import { CmsApiError, CmsClient, CmsNotConfiguredError } from './cms';
+import { actingToken, CmsApiError, CmsClient, CmsNotConfiguredError } from './cms';
 import { GoogleSheetsClient, GoogleSheetsError, sheetTitleFor } from './google';
 import { SIGNATURE_COLUMN, callbackToken, hashIncludesSignature, pageHash, pageSignature, secureEquals } from './integrity';
 import { parseCriteria, parseOperator, parseOrder, parseSort } from './search';
@@ -138,7 +138,7 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
       return new Response('Page exports require permission to reveal personal data.', { status: 403 });
     }
     const sync = syncRequestFromForm(form, env);
-    const cms = new CmsClient(env, user.id ?? null);
+    const cms = new CmsClient(env, user.id ?? null, actingToken(request));
     const sheets = new GoogleSheetsClient(env);
 
     if (action === 'preview') {

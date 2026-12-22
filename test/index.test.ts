@@ -1,3 +1,4 @@
+import { actingToken, CmsClient } from '../src/cms';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
 import { callbackToken, pageHash, pageSignature } from '../src/integrity';
@@ -1250,4 +1251,14 @@ describe('admin sync', () => {
     expect(html).toContain('Updated');
     expect(html).toContain('Skipped');
   });
+});
+
+it('proves the user to the CMS, and never follows a redirect', async () => {
+  const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json({ pages: [], total: 0 }));
+  vi.stubGlobal('fetch', fetcher);
+  const search = { limit: 1, criteria: [{ index: 1, term: 'jane', path: 'email' }], operator: 'AND', sort: 'updated_at', order: 'DESC' } as Parameters<CmsClient['searchAll']>[1];
+  await new CmsClient(env(), 'u1', actingToken(request('/', { headers: { 'x-cms-user': '{"id":"u1","acting_token":"signed"}' } }))).searchAll('guest', search);
+  await new CmsClient(env(), 'u1', actingToken(request('/'))).searchAll('guest', search);
+  expect(fetcher.mock.calls.map(([, init]) => new Headers(init?.headers).get('x-acting-user-token'))).toEqual(['signed', null]);
+  for (const [, init] of fetcher.mock.calls) expect(init?.redirect).toBe('manual');
 });
