@@ -59,6 +59,13 @@ CMS host still enforces its own per-type approvals, so a `*` here just means
 manifest; it is never sent as a literal `page_type`, so when you use `*` you
 must choose the concrete page types to sync in the form on each run.
 
+For page types that hold names, emails or phone numbers, also approve **See real
+names and contact details** (`reveal:<type>`). The CMS hides those values until
+then, and the plugin refuses to export or import such pages rather than put `***`
+in a sheet. Whoever previews or exports also needs the `pii:reveal` permission.
+Sheets exported before the approval must be exported again: their signatures were
+made from hidden values, so their rows are skipped as changed.
+
 For sync-back, approve both read and write access. If write access is missing,
 the import page will show `forbidden_page_type` in the row notes and return a
 non-OK status.

@@ -6,7 +6,7 @@ import {
   tenantByRef,
   tenantClientEnv,
 } from '@lionrockjs/worker-cms-plugin';
-import { actingToken, CmsApiError, CmsClient, CmsNotConfiguredError } from './cms';
+import { actingToken, CmsApiError, CmsClient, CmsNotConfiguredError, HiddenPagesError, isHidden } from './cms';
 import { GoogleSheetsClient, GoogleSheetsError, sheetTitleFor } from './google';
 import { SIGNATURE_COLUMN, callbackToken, hashIncludesSignature, pageHash, pageSignature, secureEquals } from './integrity';
 import { parseCriteria, parseOperator, parseOrder, parseSort } from './search';
@@ -117,6 +117,8 @@ function manifest(env: PluginEnv): Record<string, unknown> {
       readTypes: declaredTypes,
       writeTypes: declaredTypes,
     },
+    // Asked for with the types themselves; an administrator approves each one.
+    capabilities: declaredTypes.map((type) => `reveal:${type}`),
     assets: [
       { path: ADMIN_SCRIPT_ASSET, label: 'Google Sheet admin helpers' },
     ],
@@ -163,6 +165,7 @@ async function previewExport(cms: CmsClient, sync: SyncRequest): Promise<SyncPre
   const results: SyncPreviewResult['pageTypes'] = [];
   for (const pageType of sync.pageTypes) {
     const result = await cms.searchAll(pageType, sync);
+    if (result.pages.some(isHidden)) throw new HiddenPagesError(pageType);
     results.push({
       pageType,
       total: result.total,
@@ -177,11 +180,17 @@ async function exportToSheet(cms: CmsClient, sheets: GoogleSheetsClient, sync: S
   if (!sync.spreadsheetId) throw new GoogleSheetsError('Create a spreadsheet, share it with the service account, then paste its URL before exporting.', 400);
   const key = integrityKey(env);
   const spreadsheetId = sync.spreadsheetId;
+  // Everything is read first, so a hidden page leaves the whole spreadsheet as it was.
+  const found: Array<{ pageType: string; result: Awaited<ReturnType<CmsClient['searchAll']>> }> = [];
+  for (const pageType of sync.pageTypes) {
+    const result = await cms.searchAll(pageType, sync);
+    if (result.pages.some(isHidden)) throw new HiddenPagesError(pageType);
+    found.push({ pageType, result });
+  }
   await sheets.ensureSheets(spreadsheetId, sync.pageTypes.map(sheetTitleFor));
 
   const results: SyncResult['pageTypes'] = [];
-  for (const pageType of sync.pageTypes) {
-    const result = await cms.searchAll(pageType, sync);
+  for (const { pageType, result } of found) {
     const pages = result.pages;
     const hashes = await Promise.all(pages.map((page) => pageHash(key, spreadsheetId, page)));
     const values = pagesToSheetValues(pages, sync.language, sync.selectedColumns?.[pageType], hashes);
@@ -241,6 +250,12 @@ async function importFromSheet(cms: CmsClient, sheets: GoogleSheetsClient, sync:
         if ((current.page_type ?? '') !== pageType) {
           skipped += 1;
           errors.push(`Row ${rowNumber}: page ${update.id} is not a "${pageType}" page`);
+          continue;
+        }
+        // Signed from the real values, so a masked page would read as changed.
+        if (isHidden(current)) {
+          skipped += 1;
+          errors.push(`Row ${rowNumber}: ${new HiddenPagesError(pageType).message}`);
           continue;
         }
         const expected = await pageHash(key, sync.spreadsheetId, current);
@@ -915,10 +930,10 @@ function notice(title: string, message: string, tone: 'green' | 'amber'): string
 }
 
 function errorView(error: unknown): Response {
-  const message = error instanceof CmsNotConfiguredError || error instanceof CmsApiError || error instanceof GoogleSheetsError
+  const message = error instanceof CmsNotConfiguredError || error instanceof CmsApiError || error instanceof GoogleSheetsError || error instanceof HiddenPagesError
     ? error.message
     : 'Unexpected plugin error.';
-  const status = error instanceof GoogleSheetsError ? error.status : 500;
+  const status = error instanceof GoogleSheetsError ? error.status : error instanceof HiddenPagesError ? 409 : 500;
   return chrome('Google Sheets error', resultView('Sync failed', notice('Error', esc(message), 'amber')), status);
 }
 
