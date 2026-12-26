@@ -248,7 +248,11 @@ function applyField(lect: Record<string, unknown>, name: string, raw: string, la
 
     if (segment.startsWith('@')) {
       const key = segment.slice(1);
-      if (key === '_blocks_json') current._blocks = parseJsonCell(raw, []);
+      if (key === '_blocks_json') {
+        // An empty list removes every block, so a blank or broken cell must not send one.
+        const blocks = parseJsonCell(raw, undefined);
+        if (Array.isArray(blocks)) current._blocks = blocks;
+      }
       else if (key === '_tags_json') current._tags = parseJsonCell(raw, []);
       else if (key.endsWith('_json')) current[key.slice(0, -5)] = parseJsonCell(raw, {});
       else current[key] = raw;

@@ -172,6 +172,13 @@ describe('sheet mapper', () => {
     expect(update.input.page_type).toBe('guest');
   });
 
+  it('leaves blocks alone when the _blocks_json cell is blank or broken', () => {
+    const lect = (cell: string) => sheetValuesToUpdates([['id', '@_blocks_json'], ['12', cell]], 'guest', 'en')[0].input.lect;
+    expect(lect('')).toEqual({});
+    expect(lect('[{')).toEqual({});
+    expect(lect('[]')).toEqual({ _blocks: [] });
+  });
+
   it('captures the _signature cell without treating it as lect content', () => {
     const [update] = sheetValuesToUpdates([
       ['id', 'name', '@status', '_signature'],
