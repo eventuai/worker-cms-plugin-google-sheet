@@ -22,3 +22,11 @@ id = "a2540f49b2a645f884c2ac89292e7bdd"
 # GOOGLE_SERVICE_ACCOUNT_EMAIL = ""
 # SYNC_PAGE_TYPES = "guest, contact"
 # DEFAULT_LANGUAGE = "en"
+
+[[durable_objects.bindings]]
+name = "CMS_REPLAY"
+class_name = "CmsReplay"
+
+[[migrations]]
+tag = "cms-replay-v1"
+new_sqlite_classes = ["CmsReplay"]

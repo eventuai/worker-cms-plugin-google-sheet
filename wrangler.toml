@@ -38,3 +38,11 @@ GOOGLE_SERVICE_ACCOUNT_EMAIL = "id-xcms-sheets-sync@xcms-500715.iam.gserviceacco
 [[kv_namespaces]]
 binding = "TENANTS"
 id = "a2540f49b2a645f884c2ac89292e7bdd"
+
+[[durable_objects.bindings]]
+name = "CMS_REPLAY"
+class_name = "CmsReplay"
+
+[[migrations]]
+tag = "cms-replay-v1"
+new_sqlite_classes = ["CmsReplay"]

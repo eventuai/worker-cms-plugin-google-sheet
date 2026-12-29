@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import worker from '../src/index';
+import worker from './signed-worker';
 import { pageHash, pageSignature } from '../src/integrity';
 import type { CmsPage, PluginEnv } from '../src/types';
 

@@ -107,6 +107,8 @@ function manifest(env: PluginEnv): Record<string, unknown> {
     id: PLUGIN_ID,
     name: 'Google Sheet Sync',
     version: '0.1.0',
+    protocolVersion: 1,
+    protocolDraft: 1,
     trustLevel: 'trusted-ui',
     autoTenant: true,
     nav: [{ label: 'Google Sheets', href: 'sync', roles: ['admin', 'editor'], group: 'settings' }],
@@ -1175,3 +1177,5 @@ function allowsPiiReveal(header: string | null): boolean {
     return false;
   }
 }
+
+export { CmsReplay } from '@lionrockjs/worker-cms-plugin';

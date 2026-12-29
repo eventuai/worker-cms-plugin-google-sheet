@@ -1,3 +1,4 @@
+import { signedCmsFetch } from '@lionrockjs/worker-cms-plugin';
 import type { CmsPage, CmsPageInput, PluginEnv, SyncCriterion, SyncOperator, SyncOrder, SyncSort } from './types';
 
 export class CmsApiError extends Error {
@@ -128,12 +129,11 @@ export class CmsClient {
   private call(method: string, path: string, body?: unknown): Promise<Response> {
     const headers: Record<string, string> = {
       'x-plugin-id': 'google-sheet',
-      'x-plugin-secret': this.secret,
     };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (this.actingUserId) headers['x-acting-user-id'] = this.actingUserId;
     if (this.actingUserToken) headers['x-acting-user-token'] = this.actingUserToken;
-    return fetch(`${this.base}/__cms${path}`, {
+    return signedCmsFetch(this.secret, `${this.base}/__cms${path}`, {
       redirect: 'manual',
       method,
       headers,

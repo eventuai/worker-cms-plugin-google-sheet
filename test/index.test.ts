@@ -1,6 +1,6 @@
 import { actingToken, CmsClient } from '../src/cms';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker from '../src/index';
+import worker from './signed-worker';
 import { callbackToken, pageHash, pageSignature } from '../src/integrity';
 import { filterAndSortPages } from '../src/search';
 import { flattenLect, pagesToSheetValues, sheetValuesToUpdates } from '../src/sheet-mapper';
