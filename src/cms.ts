@@ -1,4 +1,5 @@
-import { signedCmsFetch } from '@lionrockjs/worker-cms-plugin';
+import { signedCmsFetch, type CmsProtocol } from '@lionrockjs/worker-cms-plugin';
+import { takesJobToken } from './job-token';
 import type { CmsPage, CmsPageInput, PluginEnv, SyncCriterion, SyncOperator, SyncOrder, SyncSort } from './types';
 
 export class CmsApiError extends Error {
@@ -45,6 +46,7 @@ export class CmsClient {
   private readonly base: string;
   private readonly secret: string;
   private readonly actingUserId: string | null;
+  private jobProof?: string;
 
   /** `actingUserToken` proves the id, which the CMS needs before it matches fields labelled as PII. */
   constructor(env: PluginEnv, actingUserId: string | null = null, private readonly actingUserToken: string | null = null) {
@@ -52,6 +54,20 @@ export class CmsClient {
     this.base = env.CMS_URL.replace(/\/+$/, '');
     this.secret = env.PLUGIN_SECRET;
     this.actingUserId = actingUserId;
+  }
+
+  /** Proves an edit callback, which compares real contact details, without a user (job-token.ts). */
+  asJob(token: string | undefined): this {
+    this.jobProof = token;
+    return this;
+  }
+
+  get isJob(): boolean {
+    return this.jobProof !== undefined;
+  }
+
+  async getProtocol(): Promise<CmsProtocol> {
+    return this.json(await this.call('GET', '/protocol'), 'GET', '/protocol');
   }
 
   // `limit` is the total page cap, not just the per-request batch size — each
@@ -133,7 +149,9 @@ export class CmsClient {
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (this.actingUserId) headers['x-acting-user-id'] = this.actingUserId;
     if (this.actingUserToken) headers['x-acting-user-token'] = this.actingUserToken;
-    return signedCmsFetch(this.secret, `${this.base}/__cms${path}`, {
+    const url = `${this.base}/__cms${path}`;
+    if (this.jobProof && takesJobToken(method, url, true)) headers['x-cms-service-token'] = this.jobProof;
+    return signedCmsFetch(this.secret, url, {
       redirect: 'manual',
       method,
       headers,

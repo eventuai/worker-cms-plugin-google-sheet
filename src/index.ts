@@ -9,6 +9,7 @@ import {
 import { actingToken, CmsApiError, CmsClient, CmsNotConfiguredError, HiddenPagesError, isHidden } from './cms';
 import { GoogleSheetsClient, GoogleSheetsError, sheetTitleFor } from './google';
 import { SIGNATURE_COLUMN, callbackToken, hashIncludesSignature, pageHash, pageSignature, secureEquals } from './integrity';
+import { JobTokenError, jobToken } from './job-token';
 import { parseCriteria, parseOperator, parseOrder, parseSort } from './search';
 import { pagesToSheetValues, sheetColumnsForPages, sheetRowsToUpdates, sheetValuesToUpdates } from './sheet-mapper';
 import type { RowUpdate } from './sheet-mapper';
@@ -86,7 +87,9 @@ async function handleSheetCallback(request: Request, baseEnv: PluginEnv, url: UR
     const sync = syncRequestFromCallback(payload, env);
     const forbidden = await requireCallbackAuth(request, env.SHEET_WEBHOOK_SECRET, sync.spreadsheetId);
     if (forbidden) return forbidden;
-    const result = await importFromSheet(new CmsClient(env), new GoogleSheetsClient(env), sync, env);
+    const cms = new CmsClient(env);
+    cms.asJob(await jobToken(manifest(baseEnv), baseEnv, tenant, 'SERVICE_TOKEN_IMPORT', cms));
+    const result = await importFromSheet(cms, new GoogleSheetsClient(env), sync, env);
     return Response.json(result, { status: result.ok ? 200 : 409 });
   } catch (error) {
     // Only surface messages from our own typed errors; anything else could
@@ -96,6 +99,10 @@ async function handleSheetCallback(request: Request, baseEnv: PluginEnv, url: UR
     }
     if (error instanceof CmsApiError || error instanceof CmsNotConfiguredError) {
       return Response.json({ error: error.message }, { status: 500 });
+    }
+    if (error instanceof JobTokenError) {
+      console.error(`[google-sheet] ${error.message}`);
+      return Response.json({ error: 'import_not_authorized' }, { status: 500 });
     }
     return Response.json({ error: 'unexpected_error' }, { status: 500 });
   }
@@ -109,6 +116,7 @@ function manifest(env: PluginEnv): Record<string, unknown> {
     version: '0.1.0',
     protocolVersion: 1,
     protocolDraft: 1,
+    requiresSecurity: ['scoped-service-identity'],
     trustLevel: 'trusted-ui',
     autoTenant: true,
     nav: [{ label: 'Google Sheets', href: 'sync', roles: ['admin', 'editor'], group: 'settings' }],
@@ -266,8 +274,10 @@ async function importFromSheet(cms: CmsClient, sheets: GoogleSheetsClient, sync:
           errors.push(`Row ${rowNumber}: conflict - page ${update.id} changed in the CMS after this sheet was exported; re-export before editing this row`);
           continue;
         }
-        const saved = await cms.update(update.id, { ...update.input, version_action: 'update from google sheet' });
+        let saved = await cms.update(update.id, { ...update.input, version_action: 'update from google sheet' });
         updated += 1;
+        // The CMS hides contact details in its answer to a job's write, and the signature covers them.
+        if (cms.isJob) saved = await cms.get(update.id);
         if (signatureColumn !== -1) {
           renewals.push({ row: rowNumber, column: signatureColumn + 1, value: pageSignature(await pageHash(key, sync.spreadsheetId, saved)) });
         }

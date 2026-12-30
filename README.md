@@ -102,6 +102,32 @@ at most trigger a re-import of rows that are already in the sheet, all
 `_signature`-verified. A callback must include `rowNumbers`; at most `200` rows are
 processed per callback.
 
+### Service token
+
+A callback import runs with no signed-in user. The manifest requires `scoped-service-identity`,
+so the CMS refuses every write that has neither a proven user nor a service token.
+Issue one grant for each CMS (job `sheet-import`), as described in `docs/plugin-service-grants.md`
+of the CMS:
+
+- `actions`: `page-read`, `page-update`, `page-publish` (an exported sheet has the
+  `start`, `end` and `timezone` columns, so every row sets them)
+- `types` and `wholeTypes`: the page types you sync by callback
+- `reveal`: those of them that hold contact details
+- `destination`: the spreadsheets
+
+Keep the token with the CMS it belongs to:
+
+- A CMS enrolled in `TENANTS`: add `SERVICE_TOKEN_IMPORT` to `vars` in the KV record
+  `tenant:<CMS origin>`, and leave the rest of the record as it is.
+- A single CMS set with `CMS_URL`: `wrangler secret put SERVICE_TOKEN_IMPORT`. The Worker never
+  uses this secret for a CMS in `TENANTS`.
+
+Without the token a callback imports nothing and answers `500 import_not_authorized`, and the Worker log names `SERVICE_TOKEN_IMPORT`. Install the grant, the
+token and this version of the plugin together: the CMS takes the token only once it
+has seen this manifest, and refuses unproven writes from then on. It then also checks
+the CMS role of signed-in users: **Import from Sheet** needs `content:write`
+and `content:publish`.
+
 ### Callback tokens (how the secret is shared with Apps Script)
 
 Anything pasted into a container-bound Apps Script is readable by every editor

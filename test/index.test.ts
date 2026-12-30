@@ -8,6 +8,9 @@ import type { CmsPage, PluginEnv } from '../src/types';
 
 const plugin = worker as { fetch(request: Request, env: PluginEnv): Promise<Response> };
 
+const SERVICE_TOKEN = 'a'.repeat(43);
+const PROTOCOL = { version: 1, modules: [], security: { version: 1, capabilities: ['scoped-service-identity'] } };
+
 function env(overrides: Partial<PluginEnv> = {}): PluginEnv {
   return {
     CMS_URL: 'https://cms.test',
@@ -16,6 +19,7 @@ function env(overrides: Partial<PluginEnv> = {}): PluginEnv {
     DEFAULT_LANGUAGE: 'en',
     GOOGLE_ACCESS_TOKEN: 'test-token',
     SHEET_WEBHOOK_SECRET: 'sheet-secret',
+    SERVICE_TOKEN_IMPORT: SERVICE_TOKEN,
     ...overrides,
   };
 }
@@ -924,6 +928,61 @@ describe('admin sync', () => {
     expect(html).toContain('not a &quot;guest&quot; page');
   });
 
+  async function callback(overrides: Partial<PluginEnv>) {
+    const calls: Array<{ call: string; token: string | null }> = [];
+    const cells: unknown[] = [];
+    const saved = { ...guestPage, lect: { ...guestPage.lect, status: 'confirmed' } };
+    let current = guestPage;
+    const row = await guestRowSignature();
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.hostname === 'sheets.googleapis.com') {
+        if (url.pathname.endsWith('/values:batchUpdate')) {
+          cells.push(JSON.parse(String(init?.body)));
+          return Response.json({});
+        }
+        return Response.json({ valueRanges: [
+          { values: [['id', 'page_type', 'name', '@status', '_signature']] },
+          { values: [['11', 'guest', 'Ada Guest', 'confirmed', row]] },
+        ] });
+      }
+      calls.push({ call: `${init?.method ?? 'GET'} ${url.pathname}`, token: new Headers(init?.headers).get('x-cms-service-token') });
+      if (url.pathname === '/__cms/protocol') return Response.json(PROTOCOL);
+      if (init?.method !== 'PUT') return Response.json({ page: current });
+      current = saved;
+      // The CMS hides contact details in its answer to a job's write.
+      return Response.json({ page: { ...saved, name: '***', slug: '***' } });
+    }));
+    const response = await plugin.fetch(new Request('https://plugin.test/__plugin/sheets/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-sheet-webhook-secret': await callbackToken('sheet-secret', 'sheet-123') },
+      body: JSON.stringify({ spreadsheetId: 'sheet-123', pageType: 'guest', rowNumbers: [2] }),
+    }), env(overrides));
+    return { response, calls, cells, saved };
+  }
+
+  it('proves a callback import with the service token and signs the values the CMS really holds', async () => {
+    const { response, calls, cells, saved } = await callback({});
+    expect(response.status).toBe(200);
+    expect(calls).toEqual([
+      { call: 'GET /__cms/protocol', token: null },
+      { call: 'GET /__cms/pages/11', token: SERVICE_TOKEN },
+      { call: 'PUT /__cms/pages/11', token: SERVICE_TOKEN },
+      { call: 'GET /__cms/pages/11', token: SERVICE_TOKEN },
+    ]);
+    expect(JSON.stringify(cells)).toContain(pageSignature(await pageHash('shared-secret', 'sheet-123', saved)));
+  });
+
+  it('imports nothing from a callback without a service token', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { response, calls } = await callback({ SERVICE_TOKEN_IMPORT: undefined });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'import_not_authorized' });
+    expect(calls).toEqual([]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('SERVICE_TOKEN_IMPORT is missing'));
+    log.mockRestore();
+  });
+
   it('imports verified rows from an authenticated sheet callback', async () => {
     const rowHash = await guestRowSignature();
     const cmsUpdates: Array<{ id: string; body: Record<string, unknown> }> = [];
@@ -957,7 +1016,7 @@ describe('admin sync', () => {
       if (parsed.hostname === 'cms.test' && pageMatch) {
         return Response.json({ page: guestPage });
       }
-      return Response.json({});
+      return Response.json(PROTOCOL);
     }));
 
     const response = await plugin.fetch(new Request('https://plugin.test/__plugin/sheets/callback', {
@@ -1020,7 +1079,7 @@ describe('admin sync', () => {
       if (parsed.hostname === 'cms.test' && pageMatch) {
         return Response.json({ page: guestPage });
       }
-      return Response.json({});
+      return Response.json(PROTOCOL);
     }));
 
     const response = await plugin.fetch(new Request('https://plugin.test/__plugin/sheets/callback', {
@@ -1080,7 +1139,7 @@ describe('admin sync', () => {
       if (parsed.hostname === 'cms.test' && pageMatch) {
         return Response.json({ page: guestPage });
       }
-      return Response.json({});
+      return Response.json(PROTOCOL);
     }));
 
     const response = await plugin.fetch(new Request('https://plugin.test/__plugin/sheets/callback', {
@@ -1131,7 +1190,7 @@ describe('admin sync', () => {
       if (parsed.hostname === 'cms.test' && pageMatch) {
         return Response.json({ page: guestPage });
       }
-      return Response.json({});
+      return Response.json(PROTOCOL);
     }));
 
     const response = await plugin.fetch(new Request('https://plugin.test/__plugin/sheets/callback', {

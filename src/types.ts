@@ -14,6 +14,8 @@ export interface PluginEnv {
   GOOGLE_PRIVATE_KEY_ID?: string;
   GOOGLE_IMPERSONATE_EMAIL?: string;
   SHEET_WEBHOOK_SECRET?: string;
+  /** Service token of the edit callback's import. For a CMS in TENANTS it goes in that record's `vars`. */
+  SERVICE_TOKEN_IMPORT?: string;
 }
 
 export interface CmsPage {
