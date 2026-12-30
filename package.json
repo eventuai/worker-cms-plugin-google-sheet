@@ -21,6 +21,6 @@
     "wrangler": "^4.171.0"
   },
   "dependencies": {
-    "@lionrockjs/worker-cms-plugin": "file:vendor/lionrockjs-worker-cms-plugin-0.6.1.tgz"
+    "@lionrockjs/worker-cms-plugin": "file:vendor/lionrockjs-worker-cms-plugin-0.6.2.tgz"
   }
 }
