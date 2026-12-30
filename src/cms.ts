@@ -27,7 +27,7 @@ export const isHidden = (page: CmsPage): boolean => page.slug === '***';
 /** Masks must not reach a spreadsheet, or be compared with one. */
 export class HiddenPagesError extends Error {
   constructor(pageType: string) {
-    super(`The CMS hides names and contact details of "${pageType}" pages. An administrator must approve "See real names and contact details" for ${pageType} under Plugins → Google Sheet Sync → Page types, and you need permission to reveal personal data.`);
+    super(`The CMS hides names and contact details of "${pageType}" pages. An administrator must approve "See personal data (PII and SPI)" for ${pageType} under Plugins → Google Sheet Sync → Page types, and you need permission to reveal personal data.`);
     this.name = 'HiddenPagesError';
   }
 }
